@@ -15,6 +15,12 @@ from finishvideo.plan import BPM_METADATA, build_render_plan
 from finishvideo.probe import probe_media
 from finishvideo.timeline import build_beat_grid
 
+SURPRISE_MODES = {
+    "surprise-chill": "chill",
+    "surprise-energy": "energy",
+    "surprise-random": "random",
+}
+
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     effective_argv = sys.argv[1:] if argv is None else argv
@@ -22,6 +28,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         return parse_analyze_args(effective_argv[1:])
     if effective_argv and effective_argv[0] == "analyze-music":
         return parse_analyze_music_args(effective_argv[1:])
+    if effective_argv and effective_argv[0] in SURPRISE_MODES:
+        return parse_surprise_args(effective_argv[0], effective_argv[1:])
 
     parser = argparse.ArgumentParser(
         prog="finishvideo",
@@ -200,6 +208,79 @@ def parse_analyze_music_args(argv: list[str] | None = None) -> argparse.Namespac
     return args
 
 
+def parse_surprise_args(command: str, argv: list[str] | None = None) -> argparse.Namespace:
+    mode = SURPRISE_MODES[command]
+    parser = argparse.ArgumentParser(
+        prog=f"finishvideo {command}",
+        description=(
+            f"Render a randomized {mode} slow-motion montage from a folder of clips."
+        ),
+    )
+    parser.add_argument(
+        "source_dir",
+        type=Path,
+        help="Directory of source .mp4 clips to sample from.",
+    )
+    parser.add_argument(
+        "output",
+        type=Path,
+        nargs="?",
+        help=f"Output .mp4 path. Default: surprise_{mode}.mp4",
+    )
+    parser.add_argument(
+        "--music-dir",
+        type=Path,
+        required=True,
+        dest="music_dir",
+        help=(
+            "Directory of music tracks. A per-mode subfolder (chill/, energy/) "
+            "is preferred when present; otherwise the flat directory is pooled."
+        ),
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        help="Random seed. Repeating a seed reproduces the same choices.",
+    )
+    parser.add_argument(
+        "--width", type=int, default=432, help="Normalized frame width. Default: 432"
+    )
+    parser.add_argument(
+        "--height", type=int, default=688, help="Normalized frame height. Default: 688"
+    )
+    parser.add_argument(
+        "--fps", type=float, default=24.0, help="Normalized frame rate. Default: 24"
+    )
+    parser.add_argument(
+        "--work-dir",
+        type=Path,
+        dest="work_dir",
+        help="Directory for normalized clips and medley files. Default: beside output.",
+    )
+    parser.add_argument(
+        "--count", type=int, default=1, help="Number of reels to render. Default: 1"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the chosen plan without normalizing or rendering.",
+    )
+    args = parser.parse_args(argv)
+    args.command = command
+    args.mode = mode
+
+    if args.output is None:
+        args.output = Path(f"surprise_{mode}.mp4")
+    if args.count < 1:
+        parser.error("--count must be greater than or equal to 1")
+    if args.width <= 0 or args.height <= 0:
+        parser.error("--width and --height must be greater than 0")
+    if args.fps <= 0:
+        parser.error("--fps must be greater than 0")
+
+    return args
+
+
 def require_tool(name: str) -> None:
     if shutil.which(name) is None:
         raise SystemExit(f"error: required tool not found on PATH: {name}")
@@ -243,6 +324,10 @@ def run() -> int:
         return run_analyze(args)
     if args.command == "analyze-music":
         return run_analyze_music(args)
+    if args.command in SURPRISE_MODES:
+        from finishvideo.surprise import PRESETS, run_surprise
+
+        return run_surprise(PRESETS[args.mode], args)
 
     require_tool("ffprobe")
     if not args.dry_run:

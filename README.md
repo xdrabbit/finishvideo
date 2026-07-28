@@ -175,6 +175,38 @@ Notes:
 The legacy Bash version is preserved at `legacy/finishvideo.sh`. The original
 `~/bin/finishvideo` file has not been deleted.
 
+## Surprise montages
+
+The `surprise-*` subcommands build a randomized slow-motion montage from a
+folder of clips in one shot: they pick a random selection of clips, normalize
+them to a common portrait frame, randomize the transition/duration/slowmo/volume
+levers within curated pools, build a music medley matched to the final length,
+and render. Three modes mirror three moods:
+
+- `surprise-chill` — soft transitions, gentle slowmo, no beat sync.
+- `surprise-energy` — punchy transitions, 120 BPM beat sync, slowmo pinned to 2×.
+- `surprise-random` — every lever randomized, including whether beat sync is on
+  and which music pool is used.
+
+```sh
+./finishvideo.py surprise-energy ~/clips out.mp4 --music-dir ~/music --seed 5
+```
+
+- `source_dir` is a folder of `.mp4` clips; `output` is optional and defaults to
+  `surprise_<mode>.mp4`.
+- `--music-dir` is required. Tracks are pooled from a per-mode subfolder when
+  present (`<music-dir>/chill/`, `<music-dir>/energy/`); otherwise the flat
+  directory is used. The medley builder concatenates tracks (repeats allowed) to
+  cover the video, and overshoot is trimmed at render.
+- `--seed N` makes a run reproducible — the same seed replays the same choices.
+- `--width` / `--height` / `--fps` control the normalized frame (default
+  `432x688 @ 24`).
+- `--count N` renders N indexed reels (`out1.mp4`, `out2.mp4`, …).
+- `--dry-run` prints the chosen plan (clips, levers, medley) without rendering.
+
+Each real render also writes a `<output>.plan.txt` recording exactly what was
+chosen, so a montage you like can be traced back to its settings.
+
 ## Quick smoke test
 
 Create tiny local fixtures:

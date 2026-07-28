@@ -1,7 +1,9 @@
 from pathlib import Path
 from contextlib import redirect_stderr, redirect_stdout
 import io
+import random
 import sys
+import tempfile
 import unittest
 from argparse import Namespace
 from unittest.mock import patch
@@ -21,6 +23,14 @@ from finishvideo.formatting import (
 from finishvideo.plan import build_render_plan, resolve_bpm
 from finishvideo.probe import ClipInfo, parse_fps, parse_probe_json
 from finishvideo.render import apply_slowmo_filter, build_ffmpeg_command, build_xfade_filter
+from finishvideo.medley import build_medley_command, plan_medley
+from finishvideo.normalize import build_normalize_command
+from finishvideo.surprise import (
+    PRESETS,
+    choose_levers,
+    pick_clips,
+    run_surprise,
+)
 from finishvideo.timeline import (
     TransitionOffset,
     build_beat_grid,
@@ -581,6 +591,163 @@ class RenderPlanTests(unittest.TestCase):
         self.assertEqual(plan.output_duration, 7.0)
         self.assertEqual(plan.final_video, "[vslow]")
         self.assertIn("setpts=2*PTS", plan.filter_complex)
+
+
+class MedleyTests(unittest.TestCase):
+    def test_plan_medley_covers_target(self) -> None:
+        tracks = [(Path("a.mp3"), 10.0), (Path("b.mp3"), 4.0)]
+
+        playlist = plan_medley(25.0, tracks)
+
+        total = sum(dict(tracks)[p] for p in playlist)
+        self.assertGreaterEqual(total, 25.0)
+
+    def test_plan_medley_picks_track_closest_to_remaining_gap(self) -> None:
+        tracks = [(Path("long.mp3"), 10.0), (Path("short.mp3"), 4.0)]
+
+        # Remaining gap is 8s: 10 (gap 2) beats 4 (gap 4), and 10 already covers.
+        playlist = plan_medley(8.0, tracks)
+
+        self.assertEqual(playlist, [Path("long.mp3")])
+
+    def test_plan_medley_repeats_single_track(self) -> None:
+        playlist = plan_medley(12.0, [(Path("only.mp3"), 5.0)])
+
+        self.assertEqual(playlist, [Path("only.mp3")] * 3)
+
+    def test_plan_medley_rejects_empty_or_zero_duration_pools(self) -> None:
+        with self.assertRaises(ValueError):
+            plan_medley(10.0, [])
+        with self.assertRaises(ValueError):
+            plan_medley(10.0, [(Path("silent.mp3"), 0.0)])
+
+    def test_build_medley_command(self) -> None:
+        command = build_medley_command(
+            [Path("a.mp3"), Path("b.mp3")], Path("medley.m4a")
+        )
+        filter_complex = command[command.index("-filter_complex") + 1]
+
+        self.assertEqual(command[:3], ["ffmpeg", "-hide_banner", "-loglevel"])
+        self.assertIn("a.mp3", command)
+        self.assertIn("b.mp3", command)
+        self.assertIn("[0:a]aformat=sample_rates=48000:channel_layouts=stereo[a0]", filter_complex)
+        self.assertIn("[a0][a1]concat=n=2:v=0:a=1[out]", filter_complex)
+        self.assertEqual(command[command.index("-map") + 1], "[out]")
+        self.assertIn("aac", command)
+        self.assertEqual(command[-1], "medley.m4a")
+
+
+class NormalizeTests(unittest.TestCase):
+    def test_build_normalize_command(self) -> None:
+        command = build_normalize_command(
+            Path("src.mp4"), Path("out.mp4"), 432, 688, 24.0
+        )
+        video_filter = command[command.index("-vf") + 1]
+
+        self.assertEqual(command[command.index("-i") + 1], "src.mp4")
+        self.assertEqual(
+            video_filter,
+            "scale=432:688:force_original_aspect_ratio=increase,"
+            "crop=432:688,fps=24,setsar=1",
+        )
+        self.assertIn("-an", command)
+        self.assertEqual(command[-1], "out.mp4")
+
+
+class SurpriseTests(unittest.TestCase):
+    def test_choose_levers_is_deterministic_for_a_seed(self) -> None:
+        preset = PRESETS["random"]
+
+        first = choose_levers(preset, random.Random(7))
+        second = choose_levers(preset, random.Random(7))
+
+        self.assertEqual(first, second)
+
+    def test_choose_levers_stays_within_preset_pools(self) -> None:
+        rng = random.Random(123)
+        for name, preset in PRESETS.items():
+            for _ in range(200):
+                levers = choose_levers(preset, rng)
+                self.assertTrue(preset.clip_min <= levers.clip_count <= preset.clip_max)
+                self.assertIn(levers.transition, preset.transitions)
+                self.assertIn(levers.duration, preset.durations)
+                self.assertIn(levers.volume, preset.volumes)
+                if name == "energy":
+                    self.assertTrue(levers.beat_sync)
+                    self.assertEqual(levers.bpm, 120.0)
+                    self.assertEqual(levers.slowmo, 2.0)
+                if name == "chill":
+                    self.assertFalse(levers.beat_sync)
+                    self.assertIn(levers.slowmo, preset.slowmos)
+                if name == "random":
+                    self.assertIn(levers.pool_name, ("chill", "energy", "everything"))
+                    if levers.beat_sync:
+                        self.assertEqual(levers.slowmo, 2.0)
+
+    def test_pick_clips_deterministic_subset(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            source = Path(raw)
+            names = [f"clip{i}.mp4" for i in range(5)]
+            for name in names:
+                (source / name).touch()
+
+            first = pick_clips(source, random.Random(1), 3)
+            second = pick_clips(source, random.Random(1), 3)
+
+            self.assertEqual(first, second)
+            self.assertEqual(len(first), 3)
+            self.assertTrue(set(first).issubset({source / n for n in names}))
+
+    def test_pick_clips_requires_two_clips(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            source = Path(raw)
+            (source / "lonely.mp4").touch()
+            with self.assertRaises(SystemExit):
+                pick_clips(source, random.Random(1), 8)
+
+    def test_run_surprise_dry_run_plans_without_rendering(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            source = root / "clips"
+            music = root / "music"
+            source.mkdir()
+            music.mkdir()
+            for i in range(12):
+                (source / f"clip{i}.mp4").touch()
+            for i in range(3):
+                (music / f"track{i}.mp3").touch()
+            output = root / "out.mp4"
+
+            args = parse_args(
+                [
+                    "surprise-chill",
+                    str(source),
+                    str(output),
+                    "--music-dir",
+                    str(music),
+                    "--seed",
+                    "1",
+                    "--dry-run",
+                ]
+            )
+
+            buffer = io.StringIO()
+            with patch("finishvideo.surprise.require_tool"), patch(
+                "finishvideo.surprise.probe_duration", return_value=10.0
+            ), patch(
+                "finishvideo.plan.probe_duration", return_value=5.0
+            ), patch(
+                "finishvideo.surprise.subprocess.run"
+            ) as run_mock, redirect_stdout(buffer):
+                exit_code = run_surprise(PRESETS["chill"], args)
+
+            printed = buffer.getvalue()
+            self.assertEqual(exit_code, 0)
+            run_mock.assert_not_called()
+            self.assertFalse(output.exists())
+            self.assertIn("SURPRISE MONTAGE (chill)", printed)
+            self.assertIn("picked clips:", printed)
+            self.assertIn("medley: total", printed)
 
 
 if __name__ == "__main__":
