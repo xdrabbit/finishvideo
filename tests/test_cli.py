@@ -29,6 +29,7 @@ from finishvideo.surprise import (
     PRESETS,
     choose_levers,
     pick_clips,
+    resolve_music_pool,
     run_surprise,
 )
 from finishvideo.timeline import (
@@ -704,6 +705,30 @@ class SurpriseTests(unittest.TestCase):
             (source / "lonely.mp4").touch()
             with self.assertRaises(SystemExit):
                 pick_clips(source, random.Random(1), 8)
+
+    def test_resolve_music_pool_everything_recurses_subfolders(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            music = Path(raw)
+            (music / "chill").mkdir()
+            (music / "energy").mkdir()
+            (music / "loose.mp3").touch()
+            (music / "chill" / "soft.mp3").touch()
+            (music / "energy" / "punch.m4a").touch()
+
+            everything = resolve_music_pool(music, None)
+            chill_only = resolve_music_pool(music, "chill")
+
+            self.assertEqual(
+                everything,
+                sorted(
+                    {
+                        music / "loose.mp3",
+                        music / "chill" / "soft.mp3",
+                        music / "energy" / "punch.m4a",
+                    }
+                ),
+            )
+            self.assertEqual(chill_only, [music / "chill" / "soft.mp3"])
 
     def test_run_surprise_dry_run_plans_without_rendering(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

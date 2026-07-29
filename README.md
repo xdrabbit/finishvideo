@@ -194,10 +194,11 @@ and render. Three modes mirror three moods:
 
 - `source_dir` is a folder of `.mp4` clips; `output` is optional and defaults to
   `surprise_<mode>.mp4`.
-- `--music-dir` is required. Tracks are pooled from a per-mode subfolder when
-  present (`<music-dir>/chill/`, `<music-dir>/energy/`); otherwise the flat
-  directory is used. The medley builder concatenates tracks (repeats allowed) to
-  cover the video, and overshoot is trimmed at render.
+- `--music-dir` is required. Tracks are pooled recursively from a per-mode
+  subfolder when present (`<music-dir>/chill/`, `<music-dir>/energy/`); otherwise
+  the whole directory is used. `surprise-random`'s "everything" pool recurses the
+  full `--music-dir`, including those subfolders. The medley builder concatenates
+  tracks (repeats allowed) to cover the video, and overshoot is trimmed at render.
 - `--seed N` makes a run reproducible — the same seed replays the same choices.
 - `--width` / `--height` / `--fps` control the normalized frame (default
   `432x688 @ 24`).

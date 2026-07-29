@@ -161,14 +161,19 @@ def pick_clips(source_dir: Path, rng: random.Random, count: int) -> list[Path]:
 
 
 def resolve_music_pool(music_dir: Path, subdir: str | None) -> list[Path]:
-    """Collect audio tracks from ``music_dir`` (or its ``subdir`` if present)."""
+    """Collect audio tracks from ``music_dir`` (or its ``subdir`` if present).
+
+    Search is recursive: a specific ``subdir`` pools that folder and anything
+    nested under it, while the "everything" pool (``subdir=None``) recurses the
+    whole ``music_dir``, including the per-mode subfolders.
+    """
     base = music_dir / subdir if subdir else music_dir
     if subdir and not base.is_dir():
         base = music_dir
 
     tracks: list[Path] = []
     for pattern in MUSIC_EXTENSIONS:
-        tracks.extend(base.glob(pattern))
+        tracks.extend(base.rglob(pattern))
     tracks = sorted(set(tracks))
 
     if not tracks:
