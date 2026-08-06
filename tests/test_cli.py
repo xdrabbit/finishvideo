@@ -871,6 +871,24 @@ class RemixTests(unittest.TestCase):
         self.assertFalse(first[0].ai)  # first segment stays real (needs a prior frame)
         self.assertEqual(assign_ai_segments(list(base), 0, random.Random(1)), base)
 
+    def test_assign_ai_segments_finish_and_per_segment_prompts(self) -> None:
+        from finishvideo.remix import Segment
+
+        base = [Segment(Path(f"a{i}.mp4"), "a", 0.0) for i in range(6)]
+
+        result = assign_ai_segments(
+            list(base), 2, random.Random(2),
+            prompts=["turns head", "flips hair"], finish_prompt="walks to camera",
+        )
+
+        # last segment is the directed closer
+        self.assertTrue(result[-1].ai)
+        self.assertEqual(result[-1].prompt, "walks to camera")
+        # two more mid-journey AI segments, prompts drawn from the cycled list
+        mid = [s for i, s in enumerate(result) if s.ai and i != len(result) - 1]
+        self.assertEqual(len(mid), 2)
+        self.assertTrue(all(s.prompt in ("turns head", "flips hair") for s in mid))
+
     def test_run_remix_ai_dry_run_marks_without_generating(self) -> None:
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)

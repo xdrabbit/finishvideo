@@ -354,9 +354,14 @@ def parse_remix_args(argv: list[str] | None = None) -> argparse.Namespace:
         "Requires a running ComfyUI. Default: 0",
     )
     parser.add_argument(
-        "--ai-prompt", dest="ai_prompt",
-        default="the scene continues naturally with gentle motion",
-        help="Prompt for AI-generated segments.",
+        "--ai-prompt", dest="ai_prompt", action="append", default=None,
+        help="Prompt for AI-generated segments. Repeat to direct each AI segment "
+        "differently (cycled in order). Default: a gentle-motion prompt.",
+    )
+    parser.add_argument(
+        "--ai-finish", dest="ai_finish", default=None,
+        help="Make the final segment a directed AI closer with this prompt "
+        "(the video ends on it). Works with or without --ai-extend.",
     )
     parser.add_argument(
         "--comfy-url", dest="comfy_url", default=None,

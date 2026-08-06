@@ -36,6 +36,8 @@ from finishvideo.surprise import resolve_music_pool
 # are skipped as loose files (they only group when inside a subdirectory).
 PREFIX_RE = re.compile(r"^([A-Za-z]+)\d+")
 
+DEFAULT_AI_PROMPT = "the scene continues naturally with gentle motion"
+
 
 @dataclass(frozen=True)
 class Segment:
@@ -49,6 +51,7 @@ class Segment:
     group: str
     start: float
     ai: bool = False
+    prompt: str | None = None
 
 
 def discover_groups(source_dir: Path, min_group: int = 3) -> dict[str, list[Path]]:
@@ -133,15 +136,35 @@ def plan_segments(
 
 
 def assign_ai_segments(
-    segments: list[Segment], n_ai: int, rng: random.Random
+    segments: list[Segment],
+    n_ai: int,
+    rng: random.Random,
+    prompts: list[str] | None = None,
+    finish_prompt: str | None = None,
 ) -> list[Segment]:
-    """Mark ``n_ai`` segments as AI-generated. Prefers non-first positions so
-    each AI segment has a previous segment's frame to continue from."""
-    if n_ai <= 0:
-        return segments
-    candidates = list(range(1, len(segments))) or [0]
-    chosen = set(rng.sample(candidates, min(n_ai, len(candidates))))
-    return [replace(s, ai=True) if i in chosen else s for i, s in enumerate(segments)]
+    """Mark AI-generated segments and attach their prompts.
+
+    ``finish_prompt`` (if given) makes the final segment a directed AI closer.
+    ``n_ai`` more mid-journey segments are marked (preferring non-first
+    positions so each has a previous frame to continue from), cycling through
+    ``prompts`` in order. Deterministic for a given ``rng``.
+    """
+    prompts = prompts or [DEFAULT_AI_PROMPT]
+    segs = list(segments)
+    reserved: set[int] = set()
+
+    if finish_prompt and segs:
+        last = len(segs) - 1
+        segs[last] = replace(segs[last], ai=True, prompt=finish_prompt)
+        reserved.add(last)
+
+    if n_ai > 0:
+        candidates = [i for i in range(1, len(segs)) if i not in reserved]
+        chosen = sorted(rng.sample(candidates, min(n_ai, len(candidates))))
+        for order, i in enumerate(chosen):
+            segs[i] = replace(segs[i], ai=True, prompt=prompts[order % len(prompts)])
+
+    return segs
 
 
 def build_segment_command(
@@ -208,7 +231,9 @@ def format_remix_plan(
     lines.append("journey:")
     for i, s in enumerate(segments):
         if s.ai:
-            lines.append(f"  {i + 1:>3}. [{s.group}] [AI-gen] continues from previous")
+            prompt = s.prompt or DEFAULT_AI_PROMPT
+            short = prompt if len(prompt) <= 52 else prompt[:49] + "..."
+            lines.append(f'  {i + 1:>3}. [{s.group}] [AI-gen] "{short}"')
         else:
             lines.append(f"  {i + 1:>3}. [{s.group}] {s.clip.name} @ {ffmpeg_number(s.start)}s")
     lines.append(f"output: {output}")
@@ -229,7 +254,8 @@ def run_remix(args: argparse.Namespace) -> int:
     rng = random.Random(args.seed)
     n = segments_for_target(args.seconds, args.seg, args.dissolve, args.slowmo)
     segments = plan_segments(groups, rng, n, args.seg)
-    segments = assign_ai_segments(segments, args.ai_extend, rng)
+    prompts = args.ai_prompt or [DEFAULT_AI_PROMPT]
+    segments = assign_ai_segments(segments, args.ai_extend, rng, prompts, args.ai_finish)
 
     pool = resolve_music_pool(args.music_dir, args.music_subdir)
     pool_durations = [(track, probe_duration(track)) for track in pool]
@@ -241,7 +267,8 @@ def run_remix(args: argparse.Namespace) -> int:
         print(format_remix_plan(groups, segments, playlist, est_length, args, output))
         return 0
 
-    if args.ai_extend > 0:
+    uses_ai = any(s.ai for s in segments)
+    if uses_ai:
         videogen.check_comfy(args.comfy_url)
 
     work = args.work_dir or (output.parent / f".remix_{output.stem}_work")
@@ -260,9 +287,10 @@ def run_remix(args: argparse.Namespace) -> int:
             frame = work / f"seed{i:04d}.png"
             subprocess.run(build_extract_last_frame_command(seed_src, frame), check=True)
             gen_raw = work / f"gen{i:04d}.mp4"
-            print(f"  [AI {i + 1}/{len(segments)}] generating from {seed_src.name} ...")
+            prompt = s.prompt or DEFAULT_AI_PROMPT
+            print(f"  [AI {i + 1}/{len(segments)}] generating from {seed_src.name}: {prompt!r}")
             videogen.generate_i2v(
-                args.comfy_url, frame, args.ai_prompt, gen_raw,
+                args.comfy_url, frame, prompt, gen_raw,
                 gen_w, gen_h, gen_len, rng.randint(0, 2**31 - 1),
             )
             source, start = gen_raw, 0.0
