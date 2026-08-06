@@ -39,6 +39,16 @@ from finishvideo.remix import (
     run_remix,
     segments_for_target,
 )
+from finishvideo.extend import (
+    build_concat_command,
+    build_extract_last_frame_command,
+    run_extend,
+)
+from finishvideo.videogen import (
+    build_wan_i2v_graph,
+    wan_frames_for_seconds,
+    wan_gen_dims,
+)
 from finishvideo.timeline import (
     TransitionOffset,
     build_beat_grid,
@@ -877,6 +887,78 @@ class RemixTests(unittest.TestCase):
             self.assertIn("VARIATION REMIX", printed)
             self.assertIn("journey:", printed)
             self.assertIn("medley:", printed)
+
+
+class VideogenTests(unittest.TestCase):
+    def test_wan_frames_snaps_to_4n_plus_1(self) -> None:
+        self.assertEqual(wan_frames_for_seconds(2.0), 33)   # 32 -> 33
+        self.assertEqual(wan_frames_for_seconds(1.0), 17)   # 16 -> 17
+        self.assertGreaterEqual(wan_frames_for_seconds(0.1), 5)
+        for s in (0.5, 1.0, 2.0, 3.0, 5.0):
+            self.assertEqual((wan_frames_for_seconds(s) - 1) % 4, 0)
+
+    def test_wan_gen_dims_caps_and_rounds_to_16(self) -> None:
+        # 896x1024 capped at 704 longest side, each /16
+        gw, gh = wan_gen_dims(896, 1024, cap=704)
+        self.assertLessEqual(max(gw, gh), 704)
+        self.assertEqual(gw % 16, 0)
+        self.assertEqual(gh % 16, 0)
+        # already small enough -> unchanged (both /16)
+        self.assertEqual(wan_gen_dims(432, 688, cap=704), (432, 688))
+
+    def test_build_wan_i2v_graph_wires_two_samplers(self) -> None:
+        graph = build_wan_i2v_graph("frame.png", "a prompt", 432, 688, 33, 7)
+        self.assertEqual(graph["11"]["inputs"]["image"], "frame.png")
+        self.assertEqual(graph["8"]["inputs"]["text"], "a prompt")
+        self.assertEqual(graph["12"]["inputs"]["length"], 33)
+        # high-noise sampler feeds the low-noise sampler's latent
+        self.assertEqual(graph["14"]["inputs"]["latent_image"], ["13", 0])
+        self.assertEqual(graph["13"]["inputs"]["noise_seed"], 7)
+        self.assertEqual(graph["17"]["class_type"], "SaveVideo")
+
+
+class ExtendTests(unittest.TestCase):
+    def test_build_extract_last_frame_command(self) -> None:
+        command = build_extract_last_frame_command(Path("clip.mp4"), Path("f.png"))
+        self.assertIn("-sseof", command)
+        self.assertEqual(command[command.index("-i") + 1], "clip.mp4")
+        self.assertEqual(command[-1], "f.png")
+
+    def test_build_concat_command_drops_first_generated_frame(self) -> None:
+        command = build_concat_command(
+            Path("base.mp4"), Path("gen.mp4"), Path("out.mp4"), 432, 688, 24.0
+        )
+        filt = command[command.index("-filter_complex") + 1]
+        self.assertIn("[1:v:0]trim=start_frame=1", filt)
+        self.assertIn("concat=n=2:v=1:a=0[out]", filt)
+        self.assertIn("crop=432:688", filt)
+        self.assertIn("-an", command)
+        self.assertEqual(command[-1], "out.mp4")
+
+    def test_run_extend_dry_run_does_not_touch_comfy(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            clip = Path(raw) / "clip.mp4"
+            clip.touch()
+            args = parse_args([
+                "extend", str(clip), str(Path(raw) / "out.mp4"),
+                "--prompt", "camera pushes in", "--seconds", "2", "--dry-run",
+            ])
+            info = ClipInfo(path=clip, duration=5.0, resolution="432x688",
+                            fps=24.0, has_audio=False)
+            buffer = io.StringIO()
+            with patch("finishvideo.extend.require_tool"), patch(
+                "finishvideo.extend.probe_media", return_value=info
+            ), patch("finishvideo.extend.subprocess.run") as run_mock, patch(
+                "finishvideo.videogen.check_comfy"
+            ) as comfy_mock, redirect_stdout(buffer):
+                code = run_extend(args)
+
+            printed = buffer.getvalue()
+            self.assertEqual(code, 0)
+            run_mock.assert_not_called()
+            comfy_mock.assert_not_called()
+            self.assertIn("generate: 432x688, 33 frames", printed)
+            self.assertIn("camera pushes in", printed)
 
 
 if __name__ == "__main__":

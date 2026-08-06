@@ -232,6 +232,28 @@ each dissolve reads as the subject melting into a new pose rather than a cut.
 - `--seed` makes a run reproducible; `--dry-run` prints the planned journey
   without rendering; a `<output>.plan.txt` records the full journey per render.
 
+## Generative extension (extend)
+
+`extend` grows a clip by generating new seconds from its **last frame plus a
+text prompt**, using the Wan 2.2 image-to-video model on a running ComfyUI
+server, then splices the continuation onto the original.
+
+```sh
+./finishvideo.py extend clip.mp4 out.mp4 --prompt "she looks up and smiles, camera pushes in" --seconds 2
+```
+
+- Requires a reachable **ComfyUI** server with the Wan 2.2 I2V models. Default
+  URL is `http://127.0.0.1:8188`; override with `--comfy-url`. On this setup
+  ComfyUI runs on the `blackbird` GPU box, reached over an SSH tunnel:
+  `ssh -f -N -L 8188:127.0.0.1:8188 blackbird`.
+- The clip's last frame seeds the generation, so the seam is near-invisible; the
+  duplicate first generated frame is dropped automatically.
+- Generation runs at a Wan-friendly size (source aspect, longest side `--cap`,
+  default 704) and is scaled back to the source resolution for the join.
+- `--seconds` sets how much to add (snapped to Wan's frame grid); `--seed` makes
+  a generation reproducible; `--dry-run` prints the plan without contacting the
+  server. Roughly 30–90s per clip on an RTX 3090.
+
 ## Quick smoke test
 
 Create tiny local fixtures:

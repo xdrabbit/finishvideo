@@ -32,6 +32,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         return parse_surprise_args(effective_argv[0], effective_argv[1:])
     if effective_argv and effective_argv[0] == "remix":
         return parse_remix_args(effective_argv[1:])
+    if effective_argv and effective_argv[0] == "extend":
+        return parse_extend_args(effective_argv[1:])
 
     parser = argparse.ArgumentParser(
         prog="finishvideo",
@@ -372,6 +374,59 @@ def parse_remix_args(argv: list[str] | None = None) -> argparse.Namespace:
     return args
 
 
+def parse_extend_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="finishvideo extend",
+        description=(
+            "Extend a clip by generating new seconds from its last frame and a "
+            "text prompt, via Wan 2.2 I2V on a running ComfyUI server."
+        ),
+    )
+    parser.add_argument("clip", type=Path, help="Input clip to extend.")
+    parser.add_argument(
+        "output", type=Path, nargs="?", default=Path("extended.mp4"),
+        help="Output .mp4 path. Default: extended.mp4",
+    )
+    parser.add_argument(
+        "--prompt", required=True,
+        help="Description of what should happen in the generated continuation.",
+    )
+    parser.add_argument(
+        "--seconds", type=float, default=2.0,
+        help="Seconds of new video to generate. Default: 2",
+    )
+    parser.add_argument(
+        "--comfy-url", dest="comfy_url", default=None,
+        help="ComfyUI base URL. Default: http://127.0.0.1:8188",
+    )
+    parser.add_argument(
+        "--cap", type=int, default=704,
+        help="Max generation dimension (longest side, /16). Default: 704",
+    )
+    parser.add_argument("--seed", type=int, default=42, help="Generation seed. Default: 42")
+    parser.add_argument(
+        "--work-dir", type=Path, dest="work_dir",
+        help="Directory for the frame, generated clip. Default: beside output.",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="Print what would be generated without contacting ComfyUI.",
+    )
+    args = parser.parse_args(argv)
+    args.command = "extend"
+
+    if args.comfy_url is None:
+        from finishvideo.videogen import DEFAULT_COMFY_URL
+
+        args.comfy_url = DEFAULT_COMFY_URL
+    if args.seconds <= 0:
+        parser.error("--seconds must be greater than 0")
+    if args.cap <= 0:
+        parser.error("--cap must be greater than 0")
+
+    return args
+
+
 def require_tool(name: str) -> None:
     if shutil.which(name) is None:
         raise SystemExit(f"error: required tool not found on PATH: {name}")
@@ -423,6 +478,10 @@ def run() -> int:
         from finishvideo.remix import run_remix
 
         return run_remix(args)
+    if args.command == "extend":
+        from finishvideo.extend import run_extend
+
+        return run_extend(args)
 
     require_tool("ffprobe")
     if not args.dry_run:
