@@ -33,6 +33,7 @@ from finishvideo.surprise import (
     run_surprise,
 )
 from finishvideo.remix import (
+    assign_ai_segments,
     build_segment_command,
     discover_groups,
     plan_segments,
@@ -856,6 +857,50 @@ class RemixTests(unittest.TestCase):
         self.assertIn("crop=768:1024", vf)
         self.assertIn("-an", command)
         self.assertEqual(command[-1], "s0.mp4")
+
+    def test_assign_ai_segments_marks_deterministically(self) -> None:
+        from finishvideo.remix import Segment
+
+        base = [Segment(Path(f"a{i}.mp4"), "a", 0.0) for i in range(6)]
+
+        first = assign_ai_segments(list(base), 2, random.Random(1))
+        second = assign_ai_segments(list(base), 2, random.Random(1))
+
+        self.assertEqual([s.ai for s in first], [s.ai for s in second])
+        self.assertEqual(sum(s.ai for s in first), 2)
+        self.assertFalse(first[0].ai)  # first segment stays real (needs a prior frame)
+        self.assertEqual(assign_ai_segments(list(base), 0, random.Random(1)), base)
+
+    def test_run_remix_ai_dry_run_marks_without_generating(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            source = root / "clips"
+            music = root / "music"
+            source.mkdir()
+            music.mkdir()
+            self._make_library(source)
+            (music / "t0.mp3").touch()
+
+            args = parse_args([
+                "remix", str(source), str(root / "out.mp4"),
+                "--music-dir", str(music), "--seconds", "30",
+                "--ai-extend", "2", "--seed", "1", "--dry-run",
+            ])
+
+            buffer = io.StringIO()
+            with patch("finishvideo.remix.require_tool"), patch(
+                "finishvideo.remix.probe_duration", return_value=10.0
+            ), patch("finishvideo.videogen.generate_i2v") as gen_mock, patch(
+                "finishvideo.videogen.check_comfy"
+            ) as comfy_mock, redirect_stdout(buffer):
+                code = run_remix(args)
+
+            printed = buffer.getvalue()
+            self.assertEqual(code, 0)
+            gen_mock.assert_not_called()
+            comfy_mock.assert_not_called()
+            self.assertIn("(2 AI-generated)", printed)
+            self.assertIn("[AI-gen]", printed)
 
     def test_run_remix_dry_run_plans_without_rendering(self) -> None:
         with tempfile.TemporaryDirectory() as raw:

@@ -344,6 +344,24 @@ def parse_remix_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--seed", type=int, help="Random seed for reproducible runs.")
     parser.add_argument(
+        "--ai-extend", type=int, default=0, dest="ai_extend",
+        help="Generate this many segments with Wan I2V (continuing the moment). "
+        "Requires a running ComfyUI. Default: 0",
+    )
+    parser.add_argument(
+        "--ai-prompt", dest="ai_prompt",
+        default="the scene continues naturally with gentle motion",
+        help="Prompt for AI-generated segments.",
+    )
+    parser.add_argument(
+        "--comfy-url", dest="comfy_url", default=None,
+        help="ComfyUI base URL for --ai-extend. Default: http://127.0.0.1:8188",
+    )
+    parser.add_argument(
+        "--ai-cap", type=int, default=704, dest="ai_cap",
+        help="Max generation dimension for AI segments (/16). Default: 704",
+    )
+    parser.add_argument(
         "--work-dir", type=Path, dest="work_dir",
         help="Directory for sliced segments and the medley. Default: beside output.",
     )
@@ -353,6 +371,11 @@ def parse_remix_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     args = parser.parse_args(argv)
     args.command = "remix"
+
+    if args.comfy_url is None:
+        from finishvideo.videogen import DEFAULT_COMFY_URL
+
+        args.comfy_url = DEFAULT_COMFY_URL
 
     if args.seconds <= 0:
         parser.error("--seconds must be greater than 0")
@@ -370,6 +393,10 @@ def parse_remix_args(argv: list[str] | None = None) -> argparse.Namespace:
         parser.error("--min-group must be greater than or equal to 1")
     if args.volume < 0:
         parser.error("--volume must be greater than or equal to 0")
+    if args.ai_extend < 0:
+        parser.error("--ai-extend must be greater than or equal to 0")
+    if args.ai_cap <= 0:
+        parser.error("--ai-cap must be greater than 0")
 
     return args
 
