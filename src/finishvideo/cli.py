@@ -30,6 +30,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         return parse_analyze_music_args(effective_argv[1:])
     if effective_argv and effective_argv[0] in SURPRISE_MODES:
         return parse_surprise_args(effective_argv[0], effective_argv[1:])
+    if effective_argv and effective_argv[0] == "remix":
+        return parse_remix_args(effective_argv[1:])
 
     parser = argparse.ArgumentParser(
         prog="finishvideo",
@@ -281,6 +283,95 @@ def parse_surprise_args(command: str, argv: list[str] | None = None) -> argparse
     return args
 
 
+def parse_remix_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="finishvideo remix",
+        description=(
+            "Morph between variations of the same shot into a dreamy montage. "
+            "Groups clips by filename prefix (a1/a2) or subdirectory."
+        ),
+    )
+    parser.add_argument(
+        "source_dir",
+        type=Path,
+        help="Directory of variation clips (grouped by prefix and/or subfolders).",
+    )
+    parser.add_argument(
+        "output",
+        type=Path,
+        nargs="?",
+        default=Path("remix.mp4"),
+        help="Output .mp4 path. Default: remix.mp4",
+    )
+    parser.add_argument(
+        "--music-dir",
+        type=Path,
+        required=True,
+        dest="music_dir",
+        help="Directory of music tracks (a length-matched medley is built from these).",
+    )
+    parser.add_argument(
+        "--music-subdir",
+        dest="music_subdir",
+        help="Music subfolder to prefer (e.g. slow-guitar). Default: whole --music-dir.",
+    )
+    parser.add_argument(
+        "--seconds", type=float, default=30.0, help="Target length in seconds. Default: 30"
+    )
+    parser.add_argument(
+        "--seg", type=float, default=3.0, help="Seconds held per variation. Default: 3"
+    )
+    parser.add_argument(
+        "--dissolve", type=float, default=0.9, help="Morph/dissolve seconds. Default: 0.9"
+    )
+    parser.add_argument(
+        "--slowmo", type=float, default=1.7, help="Slow motion factor (>= 1). Default: 1.7"
+    )
+    parser.add_argument(
+        "--slowmo-fps", type=float, default=48.0, dest="slowmo_fps",
+        help="Interpolation frame rate. Default: 48",
+    )
+    parser.add_argument("--width", type=int, default=768, help="Frame width. Default: 768")
+    parser.add_argument("--height", type=int, default=1024, help="Frame height. Default: 1024")
+    parser.add_argument(
+        "--min-group", type=int, default=3, dest="min_group",
+        help="Minimum clips for a group to count as a shot. Default: 3",
+    )
+    parser.add_argument(
+        "--volume", type=float, default=0.9, help="Music volume multiplier. Default: 0.9"
+    )
+    parser.add_argument("--seed", type=int, help="Random seed for reproducible runs.")
+    parser.add_argument(
+        "--work-dir", type=Path, dest="work_dir",
+        help="Directory for sliced segments and the medley. Default: beside output.",
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="Print the planned journey without slicing or rendering.",
+    )
+    args = parser.parse_args(argv)
+    args.command = "remix"
+
+    if args.seconds <= 0:
+        parser.error("--seconds must be greater than 0")
+    if args.seg <= 0:
+        parser.error("--seg must be greater than 0")
+    if args.dissolve <= 0 or args.dissolve >= args.seg:
+        parser.error("--dissolve must be greater than 0 and less than --seg")
+    if args.slowmo < 1.0:
+        parser.error("--slowmo must be greater than or equal to 1.0")
+    if args.slowmo_fps <= 0:
+        parser.error("--slowmo-fps must be greater than 0")
+    if args.width <= 0 or args.height <= 0:
+        parser.error("--width and --height must be greater than 0")
+    if args.min_group < 1:
+        parser.error("--min-group must be greater than or equal to 1")
+    if args.volume < 0:
+        parser.error("--volume must be greater than or equal to 0")
+
+    return args
+
+
 def require_tool(name: str) -> None:
     if shutil.which(name) is None:
         raise SystemExit(f"error: required tool not found on PATH: {name}")
@@ -328,6 +419,10 @@ def run() -> int:
         from finishvideo.surprise import PRESETS, run_surprise
 
         return run_surprise(PRESETS[args.mode], args)
+    if args.command == "remix":
+        from finishvideo.remix import run_remix
+
+        return run_remix(args)
 
     require_tool("ffprobe")
     if not args.dry_run:

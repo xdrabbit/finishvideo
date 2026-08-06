@@ -32,6 +32,13 @@ from finishvideo.surprise import (
     resolve_music_pool,
     run_surprise,
 )
+from finishvideo.remix import (
+    build_segment_command,
+    discover_groups,
+    plan_segments,
+    run_remix,
+    segments_for_target,
+)
 from finishvideo.timeline import (
     TransitionOffset,
     build_beat_grid,
@@ -773,6 +780,103 @@ class SurpriseTests(unittest.TestCase):
             self.assertIn("SURPRISE MONTAGE (chill)", printed)
             self.assertIn("picked clips:", printed)
             self.assertIn("medley: total", printed)
+
+
+class RemixTests(unittest.TestCase):
+    def _make_library(self, root: Path) -> None:
+        # loose prefix groups a* (4) and b* (2), plus subdir c/ (3)
+        for i in range(1, 5):
+            (root / f"a{i}.mp4").touch()
+        for i in range(1, 3):
+            (root / f"b{i}.mp4").touch()
+        (root / "openart-xyz.mp4").touch()  # no letters-then-digit -> ignored loose
+        csub = root / "c"
+        csub.mkdir()
+        for i in range(1, 4):
+            (csub / f"c{i}.mp4").touch()
+
+    def test_discover_groups_by_prefix_and_subdir(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            self._make_library(root)
+            groups = discover_groups(root, min_group=3)
+
+            self.assertIn("a", groups)          # 4 loose a*
+            self.assertIn("c", groups)          # subdir c/
+            self.assertNotIn("b", groups)       # only 2 -> below min_group
+            self.assertNotIn("openart", groups)  # stray singleton ignored
+            self.assertEqual(len(groups["a"]), 4)
+            self.assertEqual(len(groups["c"]), 3)
+
+    def test_discover_groups_errors_when_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            with self.assertRaises(SystemExit):
+                discover_groups(Path(raw), min_group=3)
+
+    def test_segments_for_target_math(self) -> None:
+        # composed = 30/1.7 = 17.65; n = ceil((17.65-0.9)/(3-0.9)) = ceil(7.98) = 8
+        self.assertEqual(segments_for_target(30.0, 3.0, 0.9, 1.7), 8)
+        self.assertGreaterEqual(segments_for_target(1.0, 3.0, 0.9, 1.7), 2)
+
+    def test_plan_segments_deterministic_and_bounded(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            self._make_library(root)
+            groups = discover_groups(root, min_group=3)
+
+            with patch("finishvideo.remix.probe_duration", return_value=10.0):
+                first = plan_segments(groups, random.Random(5), 8, 3.0)
+                second = plan_segments(groups, random.Random(5), 8, 3.0)
+
+            self.assertEqual([(s.clip, s.start) for s in first],
+                             [(s.clip, s.start) for s in second])
+            self.assertEqual(len(first), 8)
+            for s in first:
+                self.assertIn(s.group, groups)
+                self.assertTrue(0.0 <= s.start <= 10.0)
+
+    def test_build_segment_command(self) -> None:
+        command = build_segment_command(
+            Path("src.mp4"), Path("s0.mp4"), 2.5, 3.0, 768, 1024
+        )
+        vf = command[command.index("-vf") + 1]
+        self.assertEqual(command[command.index("-ss") + 1], "2.5")
+        self.assertEqual(command[command.index("-t") + 1], "3")
+        self.assertIn("scale=768:1024:force_original_aspect_ratio=increase", vf)
+        self.assertIn("crop=768:1024", vf)
+        self.assertIn("-an", command)
+        self.assertEqual(command[-1], "s0.mp4")
+
+    def test_run_remix_dry_run_plans_without_rendering(self) -> None:
+        with tempfile.TemporaryDirectory() as raw:
+            root = Path(raw)
+            source = root / "clips"
+            music = root / "music"
+            source.mkdir()
+            music.mkdir()
+            self._make_library(source)
+            for i in range(2):
+                (music / f"t{i}.mp3").touch()
+            output = root / "out.mp4"
+
+            args = parse_args([
+                "remix", str(source), str(output),
+                "--music-dir", str(music), "--seconds", "30", "--seed", "1", "--dry-run",
+            ])
+
+            buffer = io.StringIO()
+            with patch("finishvideo.remix.require_tool"), patch(
+                "finishvideo.remix.probe_duration", return_value=10.0
+            ), patch("finishvideo.remix.subprocess.run") as run_mock, redirect_stdout(buffer):
+                code = run_remix(args)
+
+            printed = buffer.getvalue()
+            self.assertEqual(code, 0)
+            run_mock.assert_not_called()
+            self.assertFalse(output.exists())
+            self.assertIn("VARIATION REMIX", printed)
+            self.assertIn("journey:", printed)
+            self.assertIn("medley:", printed)
 
 
 if __name__ == "__main__":

@@ -208,6 +208,30 @@ and render. Three modes mirror three moods:
 Each real render also writes a `<output>.plan.txt` recording exactly what was
 chosen, so a montage you like can be traced back to its settings.
 
+## Variation remix
+
+If your library has many near-duplicate clips of the same shot (e.g. `a1.mp4`,
+`a2.mp4`, … variations of one moment, plus other shots), `remix` morphs between
+them into a dreamy, slowed montage. Because clips in a group are the same shot,
+each dissolve reads as the subject melting into a new pose rather than a cut.
+
+```sh
+./finishvideo.py remix ~/clips out.mp4 --music-dir ~/music --music-subdir slow-guitar
+```
+
+- Clips are grouped into **shots** by filename prefix (`a1`/`a2` → shot `a`) and
+  by **subdirectory** (a folder is one group). Groups smaller than `--min-group`
+  (default 3) are ignored, so stray files don't become junk shots.
+- The montage holds each variation `--seg` seconds (default 3), dissolves into
+  the next over `--dissolve` seconds (default 0.9), drifts across shots, and
+  slows the whole thing `--slowmo`× (default 1.7, smooth optical-flow
+  interpolation). All segments are normalized to `--width`×`--height`
+  (default 768×1024) so different shots mix cleanly.
+- `--seconds` sets the target length (default 30); the journey and a
+  length-matched music medley (from `--music-dir`) are sized to fill it.
+- `--seed` makes a run reproducible; `--dry-run` prints the planned journey
+  without rendering; a `<output>.plan.txt` records the full journey per render.
+
 ## Quick smoke test
 
 Create tiny local fixtures:
