@@ -222,9 +222,11 @@ each dissolve reads as the subject melting into a new pose rather than a cut.
 - Clips are grouped into **shots** by filename prefix (`a1`/`a2` → shot `a`) and
   by **subdirectory** (a folder is one group). Groups smaller than `--min-group`
   (default 3) are ignored, so stray files don't become junk shots.
-- The montage holds each variation `--seg` seconds (default 3), dissolves into
-  the next over `--dissolve` seconds (default 0.9), drifts across shots, and
-  slows the whole thing `--slowmo`× (default 1.7, smooth optical-flow
+- The montage holds each variation `--seg` seconds (default 3), crossfades into
+  the next over `--dissolve` seconds (default 0.9) using a smooth `fade`
+  (`--transition`; `fade` is a clean alpha blend, `dissolve` is grainier),
+  drifts across shots, and slows the whole thing `--slowmo`× (default 1.7,
+  smooth optical-flow
   interpolation). All segments are normalized to `--width`×`--height`
   (default 768×1024) so different shots mix cleanly.
 - `--seconds` sets the target length (default 30); the journey and a

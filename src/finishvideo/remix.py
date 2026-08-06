@@ -176,7 +176,7 @@ def _make_namespace(args: argparse.Namespace, music: Path | None) -> argparse.Na
         beat_sync=False,
         bpm=None,
         duration=args.dissolve,
-        transition="dissolve",
+        transition=args.transition,
         beat_offset=0.0,
         video_codec="libx264",
         video_bitrate="8000k",
@@ -199,7 +199,7 @@ def format_remix_plan(
         "VARIATION REMIX",
         "groups: " + ", ".join(f"{n}({len(c)})" for n, c in groups.items()),
         f"segments: {len(segments)} ({ai_count} AI-generated)  hold: {ffmpeg_number(args.seg)}s  "
-        f"dissolve: {ffmpeg_number(args.dissolve)}s  slowmo: {ffmpeg_number(args.slowmo)}x",
+        f"{args.transition}: {ffmpeg_number(args.dissolve)}s  slowmo: {ffmpeg_number(args.slowmo)}x",
         f"frame: {args.width}x{args.height}   target length: ~{ffmpeg_number(target_seconds)}s",
         f"medley: {len(playlist)} tracks",
     ]

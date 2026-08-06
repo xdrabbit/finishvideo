@@ -324,7 +324,12 @@ def parse_remix_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--seg", type=float, default=3.0, help="Seconds held per variation. Default: 3"
     )
     parser.add_argument(
-        "--dissolve", type=float, default=0.9, help="Morph/dissolve seconds. Default: 0.9"
+        "--dissolve", type=float, default=0.9, help="Morph/crossfade seconds. Default: 0.9"
+    )
+    parser.add_argument(
+        "--transition", default="fade",
+        help="xfade transition between variations. 'fade' is a smooth crossfade; "
+        "'dissolve' is grainier. Default: fade",
     )
     parser.add_argument(
         "--slowmo", type=float, default=1.7, help="Slow motion factor (>= 1). Default: 1.7"

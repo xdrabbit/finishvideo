@@ -1,0 +1,16 @@
+VARIATION REMIX
+groups: c(67), use(8), a(53), b(4)
+segments: 8 (2 AI-generated)  hold: 3s  dissolve: 0.9s  slowmo: 1.7x
+frame: 768x1024   target length: ~29.877498s
+medley: 1 tracks
+  + Velvet_ag.mp3
+journey:
+    1. [a] a27.mp4 @ 16.987s
+    2. [a] a3.mp4 @ 15.269s
+    3. [a] [AI-gen] continues from previous
+    4. [a] a26.mp4 @ 16.466s
+    5. [a] a10.mp4 @ 12.118s
+    6. [a] a42.mp4 @ 5.227s
+    7. [use] oa4.mp4 @ 8.617s
+    8. [use] [AI-gen] continues from previous
+output: out.mp4
