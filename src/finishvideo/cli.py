@@ -243,6 +243,12 @@ def run_analyze_music(args: argparse.Namespace) -> int:
 
 
 def run() -> int:
+    if sys.argv[1:3] == ["finch", "blackbird"]:
+        from finishvideo.blackbird import run as blackbird
+        try:
+            return blackbird(sys.argv[3:])
+        except (OSError, ValueError, KeyError) as exc:
+            raise SystemExit(f"error: {exc}") from exc
     args = parse_args()
     if args.command == "finch":
         from finishvideo.finch import run_finch

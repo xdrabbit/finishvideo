@@ -20,6 +20,7 @@
       "captions": [[0, 2, "FRANCE", "Airport car rental"]]
     },
     "question": {
+      "motion": "The male rental clerk in the navy shirt speaks clearly and continuously to the customer. His mouth opens immediately, teeth visible, jaw and lips actively articulating each syllable as he asks in French, « Vous savez conduire une boîte manuelle ? » He raises his brows at the end of the question, closes his mouth, and waits for her answer. He maintains eye contact with her. Locked camera, realistic conversational facial movement, same airport counter, natural lighting.",
       "source": "03-Rental-Agent.png", "seconds": 5,
       "action": "The agent asks about driving a manual. The phone translates.",
       "captions": [

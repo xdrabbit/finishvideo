@@ -9,7 +9,8 @@ from pathlib import Path
 
 
 def parse_finch(argv):
-    parser = argparse.ArgumentParser(prog="finishvideo finch")
+    parser = argparse.ArgumentParser(prog="finishvideo finch",
+        epilog="Use finishvideo finch blackbird --help for local Wan and Blender renders.")
     parser.set_defaults(command="finch")
     parser.add_argument("project", type=Path)
     parser.add_argument("--media", type=Path, help="defaults to project directory")
