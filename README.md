@@ -175,6 +175,112 @@ Notes:
 The legacy Bash version is preserved at `legacy/finishvideo.sh`. The original
 `~/bin/finishvideo` file has not been deleted.
 
+## FINCH production planning
+
+Run the airport example from a checkout with Python 3.10+. Planning reads JSON
+only. No API key, footage or provider account is needed.
+
+```sh
+python3 finishvideo.py finch examples/taos-airport.json
+```
+
+The example compares three authored edits. The 16-second counter cut holds
+on the keys, the 16-second arrival cut establishes the traveler first, and
+the 12-second quick cut opens on the translated question. Replace a shot once
+in the manifest to update every cut using that shot.
+
+### Local preview
+
+Unpack the original media privately outside the repository. Set MEDIA to
+the directory containing the PNG and MP4 files. The bundled JSON lists the
+expected names. FFmpeg needs drawtext, fontconfig, libx264 and AAC support.
+Use a new output name for each render.
+
+```sh
+MEDIA="$HOME/Movies/taos-airport"
+python3 finishvideo.py finch examples/taos-airport.json --cut counter \
+  --media "$MEDIA" --preview counter.mp4
+```
+
+The preview is 720×1280 at 24 fps. It uses hard cuts, preserves dialogue,
+and pads silent shots. The agent question is captioned over a still and the
+keys insert crops the lower right of that still. Replace those sources with
+video for live action. Set a shot's optional `voice` to a local audio filename
+to replace all sound in that shot, including ambience. Audio is trimmed or
+padded to the shot duration. All media paths are relative to the media root.
+A shot without a source is a title card. Caption rows are
+`[start_seconds, end_seconds, speaker, text]` relative to that shot.
+Break long lines manually with JSON `\n`. Preview trusted local media only.
+
+### Estimates and approvals
+
+The sample uses historical illustrative credit ranges. Supply current quotes
+before making decisions. Planning does not contact providers or spend credits.
+Keep one unit per project. The cap includes all recorded spend. A quote for
+multiple shots counts in full when any member appears. No partial discount
+is inferred. Ranges and bundles cannot produce a handoff. Use a separate
+single-shot quote for each job you want to approve. For example, in a local
+copy, replace the hybrid list with the following illustrative entry.
+
+```json
+[{"shots":["question"], "provider":"example", "model":"demo",
+  "resolution":"720p", "range":[100,100]}]
+```
+
+Run the planner with `--cut counter --strategy hybrid`, inspect the printed
+quote and shot, then supply the printed token only if you accept it.
+
+```sh
+python3 finishvideo.py finch my-project.json --cut counter --strategy hybrid \
+  --approve question=TOKEN --handoff approved-jobs.json
+```
+
+Repeat `--approve` for every quoted shot in the chosen strategy. For a
+subset, create a strategy containing only that subset. Changing a shot,
+its quote, budget or recorded spend invalidates the corresponding token.
+Tokens identify JSON revisions, not users or media contents. Handoffs are
+local review records only. They never submit work, reserve funds or track
+actual charges. Update spent amounts and remove completed quotes manually.
+
+### Blackbird local motion test
+
+Use the checkout on Blackbird with Python 3.10+, local ComfyUI on port 8188,
+Blender (tested with 4.3), FFmpeg and the unpacked TAOS media directory.
+Run these from the checkout root. Choose a fresh output directory per edit.
+
+```sh
+python3 finishvideo.py finch blackbird --check
+python3 finishvideo.py finch blackbird --media "$MEDIA" --out take1 --generate
+```
+
+Only `--generate` uploads the question PNG to local ComfyUI and queues a job.
+The fixed graph uses Wan 2.2 I2V 14B FP8 high and low noise, their LightX2V
+four-step LoRAs, UMT5 and Wan 2.1 VAE. Defaults are 432×768, 81 frames at
+16 fps, seed 702239. For another performance, edit the question's motion
+text or pass a different seed. The graph produces silent motion without
+phoneme alignment. A voice file in the shot adds audio only.
+
+Reuse an existing result with one of these options instead of generating
+again. Failed waits leave the prompt ID in job.txt. A timeout does not
+cancel the GPU job. The fetch filename is relative to ComfyUI output/FINCH.
+
+```sh
+python3 finishvideo.py finch blackbird --media "$MEDIA" --out edit1 --fetch TAOS_agent_00001_.mp4
+python3 finishvideo.py finch blackbird --media "$MEDIA" --out edit2 --job "$(cat take1/job.txt)"
+python3 finishvideo.py finch blackbird --media "$MEDIA" --out edit3 --video /path/to/agent.mp4
+```
+
+On another workstation on your trusted LAN, add `--url http://blackbird:8188`
+to use Blackbird for inference. Blender always runs where FINCH runs.
+The API client uses plain HTTP without proxies or redirects. Keep it on
+your trusted machine or LAN. The example uses no paid service.
+
+The editor conforms five seconds to 24 fps and builds a portable Blender
+Video Sequence Editor project (keep agent-24.mp4 next to agent.blend).
+It renders agent.mp4, then FINCH assembles counter.mp4 with the existing
+reply and captions. The new project.json and media folder allow recutting
+after Blender edits. Keep outputs outside the public checkout.
+
 ## Quick smoke test
 
 Create tiny local fixtures:

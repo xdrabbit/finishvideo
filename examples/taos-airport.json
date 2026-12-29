@@ -1,0 +1,55 @@
+{
+  "brief": "An American picks up her rental car at a French airport. Show TAOS translating both ways.",
+  "unit": "Runway credits",
+  "budget": 810,
+  "spent": {"planning and stills": 70, "existing Lu performance": 432},
+  "strategies": {
+    "local": [],
+    "hybrid": [{"shots": ["question", "keys"], "provider": "Runway", "resolution": "720p", "range": [250, 340]}],
+    "premium": [{"shots": ["question", "keys"], "provider": "Runway", "resolution": "1080p", "range": [650, 690]}]
+  },
+  "cuts": {
+    "counter": ["question", "reply", "keys", "title"],
+    "arrival": ["arrival", "question", "reply", "title"],
+    "quick": ["short", "reply", "title"]
+  },
+  "shots": {
+    "arrival": {
+      "source": "02-Lu-Approved.png", "seconds": 2,
+      "action": "Lu listens at the rental desk.",
+      "captions": [[0, 2, "FRANCE", "Airport car rental"]]
+    },
+    "question": {
+      "motion": "The male rental clerk in the navy shirt speaks clearly and continuously to the customer. His mouth opens immediately, teeth visible, jaw and lips actively articulating each syllable as he asks in French, « Vous savez conduire une boîte manuelle ? » He raises his brows at the end of the question, closes his mouth, and waits for her answer. He maintains eye contact with her. Locked camera, realistic conversational facial movement, same airport counter, natural lighting.",
+      "source": "03-Rental-Agent.png", "seconds": 5,
+      "action": "The agent asks about driving a manual. The phone translates.",
+      "captions": [
+        [0, 2.6, "AGENT   /   FR", "Vous savez conduire\nune boîte manuelle ?"],
+        [2.6, 5, "TAOS   /   EN", "Can you drive a stick?"]
+      ]
+    },
+    "short": {
+      "source": "03-Rental-Agent.png", "seconds": 3,
+      "action": "Open directly on the translation.",
+      "captions": [[0, 3, "TAOS   /   EN", "Can you drive a stick?"]]
+    },
+    "reply": {
+      "source": "04-Lu-Reply.mp4", "seconds": 6,
+      "action": "Lu answers in English. The phone speaks French.",
+      "captions": [
+        [0.42, 2.45, "LU   /   EN", "I grew up on a farm."],
+        [2.65, 5.65, "TAOS   /   FR", "J’ai grandi dans une ferme."]
+      ]
+    },
+    "keys": {
+      "source": "03-Rental-Agent.png", "seconds": 2,
+      "action": "Insert of the keys on the desk. Replace with the handoff when available.",
+      "detail": true,
+      "captions": []
+    },
+    "title": {
+      "seconds": 3, "action": "Typeset end card",
+      "captions": [[0, 3, "TAOS", "Two-way spoken translation\non your phone."]]
+    }
+  }
+}

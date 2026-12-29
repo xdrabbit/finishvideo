@@ -9,7 +9,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 SRC = ROOT / "src"
-if str(SRC) not in sys.path:
+if sys.path[:1] != [str(SRC)]:
     sys.path.insert(0, str(SRC))
 
 from finishvideo.cli import main

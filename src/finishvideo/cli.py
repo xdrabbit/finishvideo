@@ -18,6 +18,10 @@ from finishvideo.timeline import build_beat_grid
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     effective_argv = sys.argv[1:] if argv is None else argv
+    if effective_argv and effective_argv[0] == "finch":
+        from finishvideo.finch import parse_finch
+
+        return parse_finch(effective_argv[1:])
     if effective_argv and effective_argv[0] == "analyze":
         return parse_analyze_args(effective_argv[1:])
     if effective_argv and effective_argv[0] == "analyze-music":
@@ -27,7 +31,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         prog="finishvideo",
         description="Join MP4 clips with ffmpeg xfade transitions.",
         epilog=(
-            "Use 'finishvideo analyze clip1.mp4 clip2.mp4' to inspect sources, "
+            "Use 'finishvideo finch --help' for storyboard planning and local edits, "
+            "'finishvideo analyze clip1.mp4 clip2.mp4' to inspect sources, "
             "or 'finishvideo analyze-music song.mp3' to inspect music metadata."
         ),
     )
@@ -238,7 +243,17 @@ def run_analyze_music(args: argparse.Namespace) -> int:
 
 
 def run() -> int:
+    if sys.argv[1:3] == ["finch", "blackbird"]:
+        from finishvideo.blackbird import run as blackbird
+        try:
+            return blackbird(sys.argv[3:])
+        except (OSError, ValueError, KeyError) as exc:
+            raise SystemExit(f"error: {exc}") from exc
     args = parse_args()
+    if args.command == "finch":
+        from finishvideo.finch import run_finch
+
+        return run_finch(args)
     if args.command == "analyze":
         return run_analyze(args)
     if args.command == "analyze-music":
