@@ -175,6 +175,73 @@ Notes:
 The legacy Bash version is preserved at `legacy/finishvideo.sh`. The original
 `~/bin/finishvideo` file has not been deleted.
 
+## FINCH production planning
+
+Run the airport example from a checkout with Python 3.10+. Planning reads JSON
+only. No API key, footage or provider account is needed.
+
+```sh
+python3 finishvideo.py finch examples/taos-airport.json
+```
+
+The example compares three authored edits. The 16-second counter cut holds
+on the keys, the 16-second arrival cut establishes the traveler first, and
+the 12-second quick cut opens on the translated question. Replace a shot once
+in the manifest to update every cut using that shot.
+
+### Local preview
+
+Unpack the original media privately outside the repository. Set MEDIA to
+the directory containing the PNG and MP4 files. The bundled JSON lists the
+expected names. FFmpeg needs drawtext, fontconfig, libx264 and AAC support.
+Use a new output name for each render.
+
+```sh
+MEDIA="$HOME/Movies/taos-airport"
+python3 finishvideo.py finch examples/taos-airport.json --cut counter \
+  --media "$MEDIA" --preview counter.mp4
+```
+
+The preview is 720×1280 at 24 fps. It uses hard cuts, preserves dialogue,
+and pads silent shots. The agent question is captioned over a still and the
+keys insert crops the lower right of that still. Replace those sources with
+video for live action. Set a shot's optional `voice` to a local audio filename
+to replace all sound in that shot, including ambience. Audio is trimmed or
+padded to the shot duration. All media paths are relative to the media root.
+A shot without a source is a title card. Caption rows are
+`[start_seconds, end_seconds, speaker, text]` relative to that shot.
+Break long lines manually with JSON `\n`. Preview trusted local media only.
+
+### Estimates and approvals
+
+The sample uses historical illustrative credit ranges. Supply current quotes
+before making decisions. FINCH does not contact providers or spend credits.
+Keep one unit per project. The cap includes all recorded spend. A quote for
+multiple shots counts in full when any member appears. No partial discount
+is inferred. Ranges and bundles cannot produce a handoff. Use a separate
+single-shot quote for each job you want to approve. For example, in a local
+copy, replace the hybrid list with the following illustrative entry.
+
+```json
+[{"shots":["question"], "provider":"example", "model":"demo",
+  "resolution":"720p", "range":[100,100]}]
+```
+
+Run the planner with `--cut counter --strategy hybrid`, inspect the printed
+quote and shot, then supply the printed token only if you accept it.
+
+```sh
+python3 finishvideo.py finch my-project.json --cut counter --strategy hybrid \
+  --approve question=TOKEN --handoff approved-jobs.json
+```
+
+Repeat `--approve` for every quoted shot in the chosen strategy. For a
+subset, create a strategy containing only that subset. Changing a shot,
+its quote, budget or recorded spend invalidates the corresponding token.
+Tokens identify JSON revisions, not users or media contents. Handoffs are
+local review records only. They never submit work, reserve funds or track
+actual charges. Update spent amounts and remove completed quotes manually.
+
 ## Quick smoke test
 
 Create tiny local fixtures:
